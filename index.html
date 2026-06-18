@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DraftDex — Pokémon Draft Tool</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <!-- Firebase (loaded before app scripts) -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+</head>
+<body>
+
+<!-- NAV -->
+<nav class="nav">
+  <div class="nav-inner">
+    <div class="nav-logo">
+      <div class="pokeball-icon"><div class="pb-top"></div><div class="pb-mid"><div class="pb-btn"></div></div><div class="pb-bot"></div></div>
+      <span class="logo-text">Draft<span class="logo-accent">Dex</span></span>
+    </div>
+    <div class="nav-links">
+      <a href="#" class="nav-link active" data-view="board" data-label="Board">Board</a>
+      <a href="#" class="nav-link" data-view="pool" data-label="Pool">Pool</a>
+      <a href="#" class="nav-link" data-view="analysis" data-label="Analysis">Analysis</a>
+      <a href="#" class="nav-link" data-view="trades" data-label="Trades">Trades <span class="nav-badge hidden"></span></a>
+      <a href="#" class="nav-link" data-view="history" data-label="History">History</a>
+    </div>
+    <div class="nav-center" id="nav-draft-code"></div>
+    <div class="nav-presence" id="online-presence"></div>
+    <div class="nav-actions">
+      <button class="btn-ghost-sm" id="btn-import-nav">↑ Import</button>
+      <button class="btn-ghost-sm" id="btn-export-nav">↓ Export</button>
+      <div id="nav-user"></div>
+    </div>
+  </div>
+</nav>
+
+<!-- ===== BOARD ===== -->
+<div id="view-board" class="view active">
+  <div class="board-header">
+    <div class="board-header-inner">
+      <div class="board-meta">
+        <input class="draft-title-input" id="draft-title" value="My Draft" spellcheck="false">
+        <div class="board-meta-row">
+          <button class="format-pill" id="format-display" onclick="openFormatModal()">National Dex (Custom)</button>
+          <span class="meta-sep">·</span>
+          <span class="meta-field">Round <span id="meta-round" class="meta-val">1</span></span>
+          <span class="meta-sep">·</span>
+          <span class="meta-field" id="turn-indicator">—</span>
+        </div>
+      </div>
+      <div class="board-stats">
+        <div class="stat-pill"><span class="stat-num" id="stat-picks">0</span><span class="stat-lbl">picks</span></div>
+        <div class="stat-pill"><span class="stat-num" id="stat-conds">0</span><span class="stat-lbl">conds</span></div>
+        <div class="stat-pill"><span class="stat-num" id="stat-types">0</span><span class="stat-lbl">types</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="board-layout">
+    <aside class="sidebar">
+
+      <div class="sidebar-block">
+        <div class="sidebar-section-label">Round tracker</div>
+        <div class="round-tracker" id="round-tracker"></div>
+      </div>
+
+      <div class="sidebar-block">
+        <div class="sidebar-section-label">Players</div>
+        <div id="player-roster" class="player-roster"></div>
+      </div>
+
+      <div class="sidebar-block">
+        <div class="sidebar-section-label">My picks</div>
+        <div class="pick-queue" id="pick-queue"><div class="empty-state-sm">No picks yet</div></div>
+      </div>
+
+      <div class="sidebar-block">
+        <div class="sidebar-section-label" style="display:flex;align-items:center;justify-content:space-between">
+          Conditionals <button class="add-cond-btn" id="btn-add-cond">+ Add</button>
+        </div>
+        <div class="cond-queue" id="cond-queue"><div class="empty-state-sm">No conditionals</div></div>
+      </div>
+
+      <div class="sidebar-block">
+        <div class="sidebar-section-label">Type coverage</div>
+        <div class="type-coverage" id="type-coverage"></div>
+      </div>
+
+      <div class="sidebar-block">
+        <div class="sidebar-section-label">Draft log</div>
+        <div class="draft-log" id="draft-log"><div class="empty-state-sm">No picks logged</div></div>
+      </div>
+
+      <div class="sidebar-block admin-block" id="admin-block" style="display:none">
+        <div class="sidebar-section-label">Admin</div>
+        <button class="admin-btn" onclick="openBanModal()">🚫 Ban / Unban Pokémon</button>
+        <button class="admin-btn" onclick="openFormatModal()">⚙️ Change format</button>
+        <button class="admin-btn" onclick="openNewDraft()">🆕 New draft</button>
+      </div>
+
+    </aside>
+
+    <main class="board-main">
+      <div class="board-toolbar">
+        <div class="toolbar-left">
+          <button class="tool-btn active" id="view-grid-btn" onclick="setGridView('grid')">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg> Grid
+          </button>
+          <button class="tool-btn" id="view-list-btn" onclick="setGridView('list')">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="3" cy="6" r="1.5" fill="currentColor"/><circle cx="3" cy="12" r="1.5" fill="currentColor"/><circle cx="3" cy="18" r="1.5" fill="currentColor"/></svg> List
+          </button>
+        </div>
+        <div class="toolbar-right">
+          <button class="tool-btn danger" onclick="clearBoard()">Clear</button>
+          <button class="btn-primary" id="btn-add-pick">+ Add pick</button>
+        </div>
+      </div>
+
+      <!-- Snake visualizer -->
+      <details class="snake-details" open>
+        <summary class="snake-summary">Snake draft order</summary>
+        <div class="snake-visualizer" id="snake-visualizer"></div>
+      </details>
+
+      <div class="board-grid" id="board-grid"></div>
+      <div class="board-list hidden" id="board-list"></div>
+      <div class="add-slot-cta hidden" id="add-slot-cta">
+        <div class="pokeball-icon small"><div class="pb-top"></div><div class="pb-mid"><div class="pb-btn"></div></div><div class="pb-bot"></div></div>
+        <span>Add your first pick</span>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- ===== POOL ===== -->
+<div id="view-pool" class="view">
+  <div class="pool-header">
+    <div class="pool-header-inner">
+      <h2 class="view-title">Pokémon Pool</h2>
+      <div class="pool-filters">
+        <input class="pool-search" id="pool-search" placeholder="Search name or #…">
+        <select class="filter-sel" id="pool-type-filter">
+          <option value="">All types</option>
+          <option>fire</option><option>water</option><option>grass</option><option>electric</option>
+          <option>psychic</option><option>ice</option><option>dragon</option><option>dark</option>
+          <option>fairy</option><option>normal</option><option>fighting</option><option>poison</option>
+          <option>ground</option><option>flying</option><option>bug</option><option>rock</option>
+          <option>ghost</option><option>steel</option>
+        </select>
+        <select class="filter-sel" id="pool-gen-filter">
+          <option value="">All gens</option>
+          <option value="1">Gen 1</option><option value="2">Gen 2</option><option value="3">Gen 3</option>
+          <option value="4">Gen 4</option><option value="5">Gen 5</option><option value="6">Gen 6</option>
+          <option value="7">Gen 7</option><option value="8">Gen 8</option><option value="9">Gen 9</option>
+        </select>
+        <label class="filter-check"><input type="checkbox" id="pool-picked-filter"> Hide picked</label>
+      </div>
+    </div>
+  </div>
+  <div class="pool-grid" id="pool-grid"></div>
+</div>
+
+<!-- ===== ANALYSIS ===== -->
+<div id="view-analysis" class="view">
+  <div class="pool-header">
+    <div class="pool-header-inner">
+      <h2 class="view-title">Analysis</h2>
+      <div class="analysis-tabs">
+        <button class="analysis-tab active" data-tab="types" onclick="setAnalysisTab('types')">Type coverage</button>
+        <button class="analysis-tab" data-tab="speed" onclick="setAnalysisTab('speed')">Speed tiers</button>
+        <button class="analysis-tab" data-tab="matchup" onclick="setAnalysisTab('matchup')">Matchup chart</button>
+      </div>
+    </div>
+  </div>
+  <div class="analysis-body">
+    <div class="analysis-panel" id="analysis-types" data-panel="types"></div>
+    <div class="analysis-panel hidden" id="analysis-speed" data-panel="speed"></div>
+    <div class="analysis-panel hidden" id="analysis-matchup" data-panel="matchup"></div>
+  </div>
+</div>
+
+<!-- ===== TRADES ===== -->
+<div id="view-trades" class="view">
+  <div class="pool-header">
+    <div class="pool-header-inner">
+      <h2 class="view-title">Trades</h2>
+      <div class="analysis-tabs">
+        <button class="analysis-tab active trade-tab" data-ttab="incoming" onclick="setTradeTab('incoming')">Incoming <span id="trade-incoming-count">0</span></button>
+        <button class="analysis-tab trade-tab" data-ttab="outgoing" onclick="setTradeTab('outgoing')">Outgoing <span id="trade-outgoing-count">0</span></button>
+        <button class="analysis-tab trade-tab" data-ttab="completed" onclick="setTradeTab('completed')">Completed</button>
+      </div>
+      <button class="btn-primary" onclick="openTradeModal()">+ Propose trade</button>
+    </div>
+  </div>
+  <div class="trade-list-wrap">
+    <div id="trade-list" class="trade-list"></div>
+  </div>
+</div>
+
+<!-- ===== HISTORY ===== -->
+<div id="view-history" class="view">
+  <div class="pool-header">
+    <div class="pool-header-inner">
+      <h2 class="view-title">History</h2>
+    </div>
+  </div>
+  <div class="history-list" id="history-list"></div>
+</div>
+
+<!-- ===== MODAL: AUTH ===== -->
+<div class="modal-backdrop" id="auth-modal">
+  <div class="modal auth-modal">
+    <div class="auth-header">
+      <div class="pokeball-icon" style="width:48px;height:48px;margin:0 auto 10px"><div class="pb-top"></div><div class="pb-mid"><div class="pb-btn"></div></div><div class="pb-bot"></div></div>
+      <div class="auth-title">Draft<span style="color:var(--red)">Dex</span></div>
+      <div class="auth-subtitle">Create or join a Pokémon draft</div>
+    </div>
+    <div class="cond-form">
+      <div class="form-field"><label>Username</label><input id="auth-username" placeholder="Choose a name" autocomplete="off"></div>
+      <div class="form-field"><label>I am…</label>
+        <select id="auth-role">
+          <option value="admin">Admin — starting a new draft</option>
+          <option value="player">Player — joining an existing draft</option>
+        </select>
+      </div>
+      <div class="form-field" id="auth-code-field" style="display:none">
+        <label>Draft code</label>
+        <input id="auth-draft-code" placeholder="8-character code" style="text-transform:uppercase;letter-spacing:.12em;font-family:var(--mono)">
+        <span class="field-hint">Get this from your draft admin</span>
+      </div>
+      <button class="btn-primary" id="auth-submit" style="width:100%;padding:12px;margin-top:4px">Enter Draft</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MODAL: PICK ===== -->
+<div class="modal-backdrop hidden" id="pick-modal-backdrop">
+  <div class="modal pick-modal">
+    <div class="modal-head" style="border-bottom:1px solid var(--border)">
+      <div class="modal-head-search">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="pick-search" placeholder="Search Pokémon…" autocomplete="off">
+      </div>
+      <button class="modal-close" onclick="closePickModal()">✕</button>
+    </div>
+    <div class="modal-filters">
+      <select id="pick-type-filter"><option value="">All types</option>
+        <option>fire</option><option>water</option><option>grass</option><option>electric</option>
+        <option>psychic</option><option>ice</option><option>dragon</option><option>dark</option>
+        <option>fairy</option><option>normal</option><option>fighting</option><option>poison</option>
+        <option>ground</option><option>flying</option><option>bug</option><option>rock</option>
+        <option>ghost</option><option>steel</option>
+      </select>
+      <select id="pick-gen-filter"><option value="">All gens</option>
+        <option value="1">Gen 1</option><option value="2">Gen 2</option><option value="3">Gen 3</option>
+        <option value="4">Gen 4</option><option value="5">Gen 5</option><option value="6">Gen 6</option>
+        <option value="7">Gen 7</option><option value="8">Gen 8</option><option value="9">Gen 9</option>
+      </select>
+      <div class="pick-type-toggle">
+        <button class="toggle-btn active" data-ptype="pick" onclick="setPickType('pick',this)">Pick</button>
+        <button class="toggle-btn" data-ptype="conditional" onclick="setPickType('conditional',this)">Conditional</button>
+      </div>
+    </div>
+    <div class="modal-body"><div class="pick-results" id="pick-results"></div></div>
+  </div>
+</div>
+
+<!-- ===== MODAL: CONDITIONAL ===== -->
+<div class="modal-backdrop hidden" id="cond-modal-backdrop">
+  <div class="modal cond-modal">
+    <div class="modal-head" style="border-bottom:1px solid var(--border)">
+      <span class="modal-title">Add conditional pick</span>
+      <button class="modal-close" onclick="closeCondModal()">✕</button>
+    </div>
+    <div class="cond-form">
+      <div class="cond-poke-row">
+        <div class="cond-poke-preview" id="cond-poke-preview"><div class="pokeball-icon small"><div class="pb-top"></div><div class="pb-mid"><div class="pb-btn"></div></div><div class="pb-bot"></div></div></div>
+        <div class="cond-poke-info">
+          <div class="cond-poke-name" id="cond-poke-name">No Pokémon selected</div>
+          <button class="btn-ghost-sm" onclick="openCondPokeSearch()">Choose Pokémon</button>
+        </div>
+      </div>
+      <div class="form-field"><label>If this condition is met…</label>
+        <textarea id="cond-if" placeholder="e.g. If Tornadus is still available in round 3…" rows="3"></textarea></div>
+      <div class="form-row">
+        <div class="form-field"><label>Target round</label><input type="number" id="cond-round" value="3" min="1" max="20"></div>
+        <div class="form-field"><label>Priority</label>
+          <select id="cond-priority"><option value="high">High</option><option value="medium" selected>Medium</option><option value="low">Low</option></select>
+        </div>
+      </div>
+      <div class="form-field"><label>Strategy notes</label><textarea id="cond-notes" placeholder="Optional…" rows="2"></textarea></div>
+      <div class="form-actions">
+        <button class="btn-ghost-sm" onclick="closeCondModal()">Cancel</button>
+        <button class="btn-primary" onclick="saveConditional()">Save conditional</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MODAL: SLOT DETAIL ===== -->
+<div class="modal-backdrop hidden" id="slot-modal-backdrop">
+  <div class="modal slot-modal">
+    <button class="modal-close" style="position:absolute;top:10px;right:10px;z-index:2" onclick="closeSlotModal()">✕</button>
+    <div class="slot-modal-hero" id="slot-modal-hero"></div>
+    <div class="slot-modal-body" id="slot-modal-body"></div>
+  </div>
+</div>
+
+<!-- ===== MODAL: TRADE ===== -->
+<div class="modal-backdrop hidden" id="trade-modal-backdrop">
+  <div class="modal trade-modal">
+    <div class="modal-head" style="border-bottom:1px solid var(--border)">
+      <span class="modal-title">Propose a trade</span>
+      <button class="modal-close" onclick="closeTradeModal()">✕</button>
+    </div>
+    <div class="cond-form">
+      <div class="form-field"><label>Trade with</label>
+        <select id="trade-target-select" onchange="renderTradeTheirPicks()"></select>
+      </div>
+      <div class="trade-picker-row">
+        <div class="trade-picker-col">
+          <div class="trade-picker-label">Your pick to offer</div>
+          <div id="trade-my-picks" class="trade-pick-grid"></div>
+        </div>
+        <div class="trade-arrow-col">⇄</div>
+        <div class="trade-picker-col">
+          <div class="trade-picker-label">Their pick you want</div>
+          <div id="trade-their-picks" class="trade-pick-grid"></div>
+        </div>
+      </div>
+      <div class="form-field"><label>Message (optional)</label>
+        <input id="trade-notes-input" placeholder="Why this trade makes sense…">
+      </div>
+      <div class="form-actions">
+        <button class="btn-ghost-sm" onclick="closeTradeModal()">Cancel</button>
+        <button class="btn-primary" onclick="submitTrade()">Send proposal</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MODAL: BAN ===== -->
+<div class="modal-backdrop hidden" id="ban-modal-backdrop">
+  <div class="modal ban-modal">
+    <div class="modal-head" style="border-bottom:1px solid var(--border)">
+      <span class="modal-title">🚫 Ban / Unban Pokémon</span>
+      <button class="modal-close" onclick="closeBanModal()">✕</button>
+    </div>
+    <div style="padding:8px 12px;border-bottom:1px solid var(--border)">
+      <input id="ban-search" placeholder="Search…" style="width:100%;background:var(--card);border:1px solid var(--border-hi);border-radius:7px;padding:7px 10px;color:var(--text);font-family:var(--font);font-size:13px;outline:none">
+    </div>
+    <div class="ban-results-list" id="ban-results"></div>
+    <div style="padding:10px 12px;border-top:1px solid var(--border);display:flex;justify-content:flex-end">
+      <button class="btn-primary" onclick="closeBanModal();renderAll()">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MODAL: FORMAT ===== -->
+<div class="modal-backdrop hidden" id="format-modal-backdrop">
+  <div class="modal cond-modal">
+    <div class="modal-head" style="border-bottom:1px solid var(--border)">
+      <span class="modal-title">⚙️ Format settings</span>
+      <button class="modal-close" onclick="closeFormatModal()">✕</button>
+    </div>
+    <div class="cond-form">
+      <div class="form-field"><label>Format</label>
+        <select id="format-picker">
+          <option value="vgc-2024-rg">VGC 2024 Reg G</option>
+          <option value="vgc-2024-rf">VGC 2024 Reg F</option>
+          <option value="vgc-2023-ra">VGC 2023 Reg A</option>
+          <option value="sv-ou">Scarlet &amp; Violet OU</option>
+          <option value="natdex-ou">National Dex OU</option>
+          <option value="natdex-custom">National Dex (Custom bans)</option>
+          <option value="little-cup">Little Cup</option>
+          <option value="gen9-doubles">Gen 9 Doubles</option>
+          <option value="gen8-vgc">Gen 8 VGC</option>
+          <option value="champions">Champions (2025)</option>
+          <option value="custom">Custom Format</option>
+        </select>
+      </div>
+      <div id="custom-format-controls" class="hidden">
+        <p style="font-size:12px;color:var(--text-muted);padding:8px 0">Use the Ban/Unban tool in the Admin panel to customise the pool after setting this format.</p>
+        <div class="form-field"><label>Allow legendaries?</label>
+          <select id="custom-allow-legends">
+            <option value="yes">Yes — all allowed</option>
+            <option value="restricted">Restricted (1 per team)</option>
+            <option value="no">No legendaries</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn-ghost-sm" onclick="closeFormatModal()">Cancel</button>
+        <button class="btn-primary" onclick="applyFormat()">Apply</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MODAL: NEW DRAFT ===== -->
+<div class="modal-backdrop hidden" id="new-draft-backdrop">
+  <div class="modal cond-modal">
+    <div class="modal-head" style="border-bottom:1px solid var(--border)">
+      <span class="modal-title">New draft</span>
+      <button class="modal-close" onclick="closeNewDraft()">✕</button>
+    </div>
+    <div class="cond-form">
+      <p style="font-size:12px;color:var(--text-muted)">Current draft saved to history first.</p>
+      <div class="form-field"><label>Name</label><input id="new-draft-name" value="My Draft"></div>
+      <div class="form-row">
+        <div class="form-field"><label>Format</label>
+          <select id="new-draft-format">
+            <option value="natdex-custom">National Dex (Custom)</option>
+            <option value="vgc-2024-rg">VGC 2024 Reg G</option>
+            <option value="champions">Champions (2025)</option>
+            <option value="sv-ou">SV OU</option>
+            <option value="little-cup">Little Cup</option>
+            <option value="custom">Custom</option>
+          </select>
+        </div>
+        <div class="form-field"><label>Rounds</label><input type="number" id="new-draft-rounds" value="6" min="1" max="20"></div>
+        <div class="form-field"><label>Players</label><input type="number" id="new-draft-players" value="8" min="2" max="16"></div>
+      </div>
+      <div class="form-actions">
+        <button class="btn-ghost-sm" onclick="closeNewDraft()">Cancel</button>
+        <button class="btn-primary" onclick="startNewDraft()">Start draft</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="import-file-input" accept=".json" class="hidden-input" onchange="importBoard(event)">
+<div class="toast hidden" id="toast"></div>
+<div class="notif-badge hidden" id="notif-badge"></div>
+
+<script src="firebase-config.js"></script>
+<script src="js/pokemon.js"></script>
+<script src="js/firebase-sync.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
